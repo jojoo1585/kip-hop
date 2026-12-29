@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Kip hop</title>
-<meta name="claude:search" content="Een oneindig spring- en loopspelletje (platformer, jump and run) voor kleuters. Je kiest een kip (Curry, Chicoletta of Bouletten) of bulldog Billie en loopt door weide, herfst, sneeuw, nacht en strand, plukt aardbeien en stuitert op beestjes. Kies zelf lopen met twee pijlen en een springknop, of laat het personage vanzelf lopen en alleen springen. Je kan nooit verliezen.">
+<meta name="claude:search" content="Een oneindig spring- en loopspelletje (platformer, jump and run) voor kleuters. Je kiest een kip (Curry, Chicoletta of Bouletten) of bulldog Billie en loopt door weide, herfst, sneeuw, nacht en strand, plukt aardbeien, stuitert op beestjes en vangt een vallende ster om even sneller te lopen. Kies zelf lopen met twee pijlen en een springknop, of laat het personage vanzelf lopen en alleen springen. Je kan nooit verliezen.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#6cc9f2">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -82,6 +82,7 @@ const $=id=>document.getElementById(id), cv=$('c'), G=cv.getContext('2d');
 let g=G;
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const TAU=Math.PI*2, CW=900, PER=6, INK='#23314f';   // CW = stuk wereld, PER = stukken per landschap
+const TURBO=8, FAST=1.6;                             // ster: hoeveel seconden, en hoeveel keer sneller
 const AUTO=235, SPEED=270, GRAV=2000, JUMP=840;                // hier kan je het spel trager/sneller maken (AUTO = loopt vanzelf)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), mix=(a,b,t)=>a+(b-a)*t;
 
@@ -111,7 +112,7 @@ const chunks=new Map();
 function chunk(i){
   if(i<0)return null;
   if(chunks.has(i))return chunks.get(i);
-  const r=rng(i+11), o={pond:null,plats:[],foes:[],berries:[],springs:[],trees:[]}, X=i*CW;
+  const r=rng(i+11), o={pond:null,plats:[],foes:[],berries:[],springs:[],trees:[],star:null}, X=i*CW;
   const berry=(x,y)=>o.berries.push({x,y,got:false});
   const isle=(x,h,w)=>{const p={x,y:hill(x)-h,w};o.plats.push(p);for(let k=-1;k<2;k++)berry(x+k*48,p.y-38);return p};
   const foe=(x,type)=>o.foes.push({x0:x,x,y:hill(x),type:type??Math.floor(r()*3),t:r()*9,stun:0,dead:false});
@@ -130,6 +131,7 @@ function chunk(i){
     else for(let k=-2;k<3;k++)berry(x+k*50,hill(x+k*50)-40);
     o.trees.push({x:x+(r()-.5)*220,s:.75+r()*.6});
   }
+  if(i%8===2)o.star={x:X+300,y:hill(X+300)-105,got:false};             // om de 8 stukken een vallende ster
   chunks.set(i,o);
   if(chunks.size>60)for(const k of chunks.keys())if(Math.abs(k-i)>20)chunks.delete(k);
   return o;
@@ -138,7 +140,7 @@ const near=(x,d)=>{const a=[];for(let i=Math.floor((x-d)/CW);i<=Math.floor((x+d)
 const pondAt=x=>{const p=chunk(Math.floor(x/CW))?.pond;return p&&x>p.a&&x<p.b?p:null};
 
 /* ---------- toestand ---------- */
-const S={x:120,y:0,vx:0,vy:0,on:true,face:1,walk:0,air:0,want:0,safe:0,bub:null,sq:0,n:0,lap:0,t:0,cam:0,camY:0,play:false};
+const S={x:120,y:0,vx:0,vy:0,on:true,face:1,walk:0,air:0,want:0,safe:0,bub:null,sq:0,n:0,lap:0,t:0,cam:0,camY:0,turbo:0,play:false};
 let bits=[];
 const key={l:false,r:false,j:false}, touch={l:false,r:false,j:false};
 let pad={l:false,r:false,j:false};
@@ -173,15 +175,24 @@ const sfx={
   pop:()=>{tone(520,.18,{to:130,type:'triangle',v:.35});tone(780,.14,{to:1100,v:.12,at:now()+.09})},
   boing:()=>tone(170,.45,{to:720,type:'triangle',v:.3}), bump:()=>tone(240,.2,{to:170,type:'triangle',v:.25}),
   splash:()=>{for(let i=0;i<5;i++)tone(300+Math.random()*500,.12,{to:900,v:.09,at:now()+i*.07})},
+  star:()=>[392,523,659,784,1047,1319].forEach((f,i)=>tone(f,.16,{type:'triangle',v:.22,at:now()+i*.055})),
   tok:()=>[0,.13,.26].forEach((t,i)=>tone(i<2?620:760,i<2?.08:.28,{to:i<2?430:980,type:'triangle',v:.28,at:now()+t})),
   woof:()=>[0,.24].forEach(t=>tone(260,.17,{to:110,type:'sawtooth',v:.2,at:now()+t})),
   party:()=>[523,659,784,1047].forEach((f,i)=>tone(f,.25,{type:'triangle',v:.2,at:now()+i*.1}))};
 const scale=[262,294,330,392,440,523,587,659], tune=rng(77);
 let phrase=Array.from({length:16},()=>tune()<.3?-1:Math.floor(tune()*8));
+const QUICK=[4,-1,4,6,5,-1,3,-1,1,3,4,-1,7,6,-1,4, 2,-1,5,2,6,-1,5,-1,7,-1,5,6,4,3,1,-1];
 function music(){
   if(!ac||ac.state!=='running'||!S.play)return;
   if(nextT<ac.currentTime)nextT=ac.currentTime+.05;
   while(nextT<ac.currentTime+.25){
+    if(S.turbo>.3){                                   // snel deuntje zolang de ster werkt
+      const n=beat%32,k=QUICK[n];
+      if(k>=0)tone(scale[k]*1.122,.12,{type:'square',v:.035,at:nextT});
+      if(n%2===0)tone([147,196,165,220][n>>3]*(n%4?2:1),.11,{type:'triangle',v:.13,at:nextT});
+      if(n%4===0)tone(150,.09,{to:45,v:.3,at:nextT});else if(n%4===2)tone(2600,.03,{to:1500,type:'square',v:.02,at:nextT});
+      beat++;nextT+=.115;continue;
+    }
     const k=phrase[beat%16];if(k>=0)tone(scale[k],.22,{type:'triangle',v:.06,at:nextT});
     if(beat%4===0)tone([131,110,175,196][(beat>>3)%4],.35,{v:.1,at:nextT});
     if(++beat%64===0)phrase=phrase.map(v=>tune()<.4?(tune()<.3?-1:Math.floor(tune()*8)):v);
@@ -191,7 +202,7 @@ function music(){
 
 /* ---------- spelregels ---------- */
 function step(dt){
-  S.t+=dt;S.sq*=Math.exp(-9*dt);S.safe=Math.max(0,S.safe-dt);
+  S.t+=dt;S.sq*=Math.exp(-9*dt);S.safe=Math.max(0,S.safe-dt);if(S.play)S.turbo=Math.max(0,S.turbo-dt);
   const L=key.l||touch.l||pad.l,R=key.r||touch.r||pad.r,J=key.j||touch.j||pad.j;
   if(S.bub){                                          // in het water? een luchtbel brengt je naar de overkant
     const b=S.bub;b.t+=dt/1.4;const e=clamp(b.t,0,1);
@@ -199,7 +210,7 @@ function step(dt){
     if(b.t>=1){S.bub=null;S.vy=0;S.on=false;burst(S.x,S.y-30,12,['#fff','#bfeaff'],.6);sfx.berry()}
   }else{
     const dir=!S.play?0:auto?1:(R?1:0)-(L?1:0);
-    S.vx+=(dir*(auto?AUTO:SPEED)-S.vx)*(1-Math.exp(-(dir?9:13)*dt));
+    S.vx+=(dir*(auto?AUTO:SPEED)*(S.turbo>0?FAST:1)-S.vx)*(1-Math.exp(-(dir?9:13)*dt));
     if(dir)S.face=dir;
     S.x+=S.vx*dt;if(S.x<50){S.x=50;S.vx=0}
     S.walk+=Math.abs(S.vx)*dt;
@@ -221,6 +232,11 @@ function step(dt){
   }
   for(const c of near(S.x,700)){
     for(const b of c.berries)if(!b.got&&Math.abs(b.x-S.x)<42&&Math.abs(b.y-(S.y-34))<50){b.got=true;gain(1);sfx.berry();burst(b.x,b.y,6,['#ff5a6e','#ffe08a'],.5)}
+    const st=c.star;
+    if(st&&!st.got){
+      st.y=hill(st.x)-105+Math.sin(S.t*1.6+st.x)*42;                   // zweeft op en neer
+      if(S.play&&Math.abs(st.x-S.x)<54&&Math.abs(st.y-(S.y-40))<66){st.got=true;S.turbo=TURBO;beat=0;nextT=0;sfx.star();burst(st.x,st.y,40,['#ffd23f','#fff','#5fe0e6','#ff8fc0'])}
+    }
     for(const p of c.springs){p.sq*=Math.exp(-6*dt);
       if(!S.bub&&S.vy>=0&&!S.on&&Math.abs(p.x-S.x)<50&&S.y>p.y-46){S.y=p.y-46;S.vy=-1190;S.air=9;S.sq=-.35;p.sq=1;sfx.boing()}}
     for(const f of c.foes){
@@ -284,6 +300,13 @@ function berryArt(b){
   g.globalAlpha=.35;disc(-7,-4,4,'#fff',5);g.globalAlpha=1;
   shape('#3a9d4a',()=>{g.moveTo(0,-5);for(const[x,y]of[[-13,-8],[-6,-13],[-6,-20],[0,-15],[6,-20],[6,-13],[13,-8]])g.lineTo(x,y)});
   for(const[x,y]of[[-5,3],[6,2],[0,9]])disc(x,y,1.6,'#ffe08a');g.restore();
+}
+function starArt(s){
+  g.save();g.translate(s.x,s.y);
+  ['#ff8fc0','#ffffff','#5fe0e6'].forEach((c,i)=>{const w=Math.sin(S.t*6+i)*5;g.globalAlpha=.8;line(c,9-i,()=>{g.moveTo(-4,-10+i*10);g.quadraticCurveTo(-34,-26+i*12+w,-66+i*5,-34+i*15-w)})});
+  g.globalAlpha=.25+.1*Math.sin(S.t*5);disc(0,0,44,'#fff3b0');g.globalAlpha=1;g.rotate(Math.sin(S.t*2)*.25);
+  const pts=(r)=>{for(let k=0;k<10;k++){const a=-Math.PI/2+k*Math.PI/5,q=k%2?r*.52:r;g.lineTo(Math.cos(a)*q,Math.sin(a)*q)}g.closePath()};
+  line('#f59a23',9,()=>pts(24));shape('#ffd23f',()=>pts(25));shape('#fff0a8',()=>pts(13));g.restore();
 }
 function foeArt(f){
   if(f.dead)return;const d=f.dir||1,z=f.stun>0;g.save();
@@ -399,14 +422,20 @@ function draw(){
     for(const p of c.springs){const h=46*(1-p.sq*.55);line('#2f8f4a',9,()=>{g.moveTo(p.x,p.y+4);g.lineTo(p.x,p.y-h+8)});
       for(let i=-2;i<3;i++)disc(p.x+i*20,p.y-h+Math.abs(i)*4,14,'#ff5fa2',12);disc(p.x,p.y-h-2,28,'#ffd23f',10)}
     for(const b of c.berries)if(!b.got)berryArt(b);
+    if(c.star&&!c.star.got)starArt(c.star);
     for(const f of c.foes)foeArt(f);
+  }
+  if(S.play&&S.turbo>0){                              // kleurige staart achter de held, wordt korter als de ster opraakt
+    const q=Math.min(1,S.turbo/2.5)*Math.min(1,Math.abs(S.vx)/300);
+    ['#ff8fc0','#ffd23f','#ffffff','#5fe0e6'].forEach((c,i)=>{g.globalAlpha=.75;line(c,9,()=>{const y=S.y-62+i*15;g.moveTo(S.x-S.face*18,y);
+      for(let k=1;k<7;k++)g.lineTo(S.x-S.face*(18+k*24*q),y+Math.sin(S.t*16-k+i)*4*q)})});g.globalAlpha=1;
   }
   if(S.play)hero();
   for(const b of bits){g.save();g.translate(b.x,b.y);g.rotate(b.a);g.globalAlpha=clamp(b.l*3,0,1);g.fillStyle=b.c;g.fillRect(-b.r/2,-b.r/2,b.r,b.r*1.3);g.restore()}
   g.restore();
 }
 function look(dt){
-  const tx=Math.max(-30,S.x-VW*(.42-.06*S.face));S.cam+=(tx-S.cam)*(1-Math.exp(-4*dt));
+  const tx=Math.max(-30,S.x-VW*(.42-.06*S.face));S.cam+=(tx-S.cam)*(1-Math.exp(-(S.turbo>0?7:4)*dt));
   const ty=Math.max(0,-S.y-base*.5);S.camY+=(ty-S.camY)*(1-Math.exp(-5*dt));
 }
 
@@ -450,7 +479,7 @@ HEROES.forEach((h,i)=>{                                 // keuzekaartjes, geteke
   g.translate(h.dog?180:192,306);g.scale(2.75,2.75);figure(h,false,0,false,0);
 });
 g=G;
-$('home').onclick=()=>{S.play=false;release();$('start').hidden=false;$('walk').hidden=$('hop').hidden=$('home').hidden=true;$('who').children[who].focus()};
+$('home').onclick=()=>{S.play=false;S.turbo=0;release();$('start').hidden=false;$('walk').hidden=$('hop').hidden=$('home').hidden=true;$('who').children[who].focus()};
 const showMute=()=>document.body.classList.toggle('muted',mute);showMute();
 $('mute').onclick=e=>{mute=!mute;audio();if(out)out.gain.value=mute?0:.5;showMute();try{localStorage.setItem('kiphop-stil',mute?'1':'0')}catch{}e.currentTarget.blur()};
 $('full').hidden=!document.fullscreenEnabled;
