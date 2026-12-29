@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Kip hop</title>
-<meta name="claude:search" content="Een oneindig spring- en loopspelletje (platformer, jump and run) voor kleuters. Je kiest een kip (Curry, Chicoletta of Bouletten) of bulldog Billie en loopt door weide, herfst, sneeuw, nacht en strand, plukt aardbeien en stuitert op beestjes. Twee pijlen en een springknop, je kan nooit verliezen.">
+<meta name="claude:search" content="Een oneindig spring- en loopspelletje (platformer, jump and run) voor kleuters. Je kiest een kip (Curry, Chicoletta of Bouletten) of bulldog Billie en loopt door weide, herfst, sneeuw, nacht en strand, plukt aardbeien en stuitert op beestjes. Kies zelf lopen met twee pijlen en een springknop, of laat het personage vanzelf lopen en alleen springen. Je kan nooit verliezen.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#6cc9f2">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -34,15 +34,19 @@ button:focus-visible{outline:4px solid #23314f;outline-offset:3px}
 #hop i{background:#ff5a4e;width:clamp(100px,23vmin,180px)}#hop svg{fill:#fff}
 #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:76px 16px 24px;text-align:center}
 h1{margin:0;font-size:clamp(48px,12vmin,100px);line-height:1;font-weight:800;color:#fff;-webkit-text-stroke:12px #23314f;paint-order:stroke fill}
+#mode{display:flex;gap:12px;justify-content:center}
+#mode button{display:flex;align-items:center;gap:10px;min-height:58px;padding:6px 18px;border-radius:30px;background:#ffffffb8;border:5px solid #ffffff00;font-size:clamp(17px,2.4vw,22px);font-weight:800;line-height:1.1}
+#mode button[aria-pressed=true]{background:#fff;border-color:#ff5a4e}
+#mode span{display:flex;gap:4px}#mode svg{width:26px;height:26px;fill:#23314f}#mode .up{fill:#ff5a4e}
 #who{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;width:min(860px,100%)}
 #who button{padding:8px 6px 6px;border-radius:28px;background:#fff;border:6px solid #fff;box-shadow:0 8px 0 #23314f55;font-size:clamp(17px,2.6vw,25px);font-weight:800;line-height:1.2}
 #who button:focus{outline:0;border-color:#ff5a4e;transform:scale(1.04)}
 #who button:active{translate:0 6px}
 #who canvas{position:static;width:100%;height:auto;aspect-ratio:1;border-radius:20px;pointer-events:none}
 #start p{margin:0;background:#fff;border-radius:20px;padding:6px 18px}
-@media(max-height:480px){.pad{bottom:10px;height:70px}.pad i{width:92px}#hop i{width:120px}#start{padding:10px 16px;gap:8px}h1{font-size:40px}#who{width:min(600px,100%)}}
+@media(max-height:480px){.pad{bottom:10px;height:70px}.pad i{width:92px}#hop i{width:120px}#start{padding:10px 16px;gap:8px}h1{font-size:36px}#start p{display:none}#mode button{min-height:46px;padding:2px 14px}#who{width:min(600px,100%)}}
 @media(prefers-reduced-motion:reduce){#score.bump{animation:none}}
-@media(max-width:600px) and (orientation:portrait){#who{grid-template-columns:repeat(2,minmax(0,1fr));max-width:400px}#who button{font-size:21px}}
+@media(max-width:600px) and (orientation:portrait){#who{grid-template-columns:repeat(2,minmax(0,1fr));max-width:400px}#who button{font-size:21px}#mode button{flex-direction:column;gap:4px;padding:8px 16px}}
 </style>
 </head>
 <body>
@@ -65,6 +69,10 @@ h1{margin:0;font-size:clamp(48px,12vmin,100px);line-height:1;font-weight:800;col
 </div>
 <div id="start">
   <h1>Kip hop</h1>
+  <div id="mode" role="group" aria-label="Hoe spelen">
+    <button id="zelf" aria-pressed="true"><span><svg viewBox="0 0 40 40"><path d="M27 4c3-2 7 0 7 4v24c0 4-4 6-7 4L8 24c-3-2-3-6 0-8Z"/></svg><svg viewBox="0 0 40 40"><path d="M13 4C10 2 6 4 6 8v24c0 4 4 6 7 4l19-12c3-2 3-6 0-8Z"/></svg><svg viewBox="0 0 40 40" class="up"><path d="M16 5c2-3 6-3 8 0l12 15c2 3 0 6-3 6h-5v8c0 2-2 4-4 4h-8c-2 0-4-2-4-4v-8H7c-3 0-5-3-3-6Z"/></svg></span>Zelf lopen</button>
+    <button id="vanzelf" aria-pressed="false"><span><svg viewBox="0 0 40 40" class="up"><path d="M16 5c2-3 6-3 8 0l12 15c2 3 0 6-3 6h-5v8c0 2-2 4-4 4h-8c-2 0-4-2-4-4v-8H7c-3 0-5-3-3-6Z"/></svg></span>Loopt vanzelf</button>
+  </div>
   <div id="who"></div>
   <p>Kies wie mag spelen</p>
 </div>
@@ -74,7 +82,7 @@ const $=id=>document.getElementById(id), cv=$('c'), G=cv.getContext('2d');
 let g=G;
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const TAU=Math.PI*2, CW=900, PER=6, INK='#23314f';   // CW = stuk wereld, PER = stukken per landschap
-const SPEED=270, GRAV=2000, JUMP=840;                // hier kan je het spel trager/sneller maken
+const AUTO=235, SPEED=270, GRAV=2000, JUMP=840;                // hier kan je het spel trager/sneller maken (AUTO = loopt vanzelf)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), mix=(a,b,t)=>a+(b-a)*t;
 
 /* ---------- landschappen ---------- */
@@ -190,8 +198,8 @@ function step(dt){
     S.x=mix(b.x0,b.x1,e*e*(3-2*e));S.y=mix(b.y0,hill(b.x1)-30,e)-Math.sin(e*Math.PI)*120;
     if(b.t>=1){S.bub=null;S.vy=0;S.on=false;burst(S.x,S.y-30,12,['#fff','#bfeaff'],.6);sfx.berry()}
   }else{
-    const dir=S.play?(R?1:0)-(L?1:0):0;
-    S.vx+=(dir*SPEED-S.vx)*(1-Math.exp(-(dir?9:13)*dt));
+    const dir=!S.play?0:auto?1:(R?1:0)-(L?1:0);
+    S.vx+=(dir*(auto?AUTO:SPEED)-S.vx)*(1-Math.exp(-(dir?9:13)*dt));
     if(dir)S.face=dir;
     S.x+=S.vx*dt;if(S.x<50){S.x=50;S.vx=0}
     S.walk+=Math.abs(S.vx)*dt;
@@ -306,7 +314,7 @@ const HEROES=[
  {id:'chicoletta',name:'Chicoletta',body:'#b9562a',light:'#e08a4e',dark:'#8a3a1a',neck:'#ffb04a',tail:'#5a2413',fluff:1,hat:[17,-25,.72]},
  {id:'bouletten',name:'Bouletten',body:'#98a3b3',light:'#c9d1db',dark:'#6f7b8d',neck:'#7f8b9d',tail:'#7f8b9d',fluff:1.17,hat:[17,-25,.72]},
  {id:'billie',name:'Billie',dog:true,hat:[15,-14,.85]}];
-let who=0;
+let who=0, auto=false;                              // auto = de held loopt vanzelf vooruit
 function hen(h,run,ph,fly){
   const f=h.fluff;
   for(const k of[-1,1]){const a=run?Math.sin(ph+(k>0?Math.PI:0)):fly?k*.5:0,u=run?Math.max(0,Math.cos(ph+(k>0?Math.PI:0)))*8:0;   // pluimpoten
@@ -405,14 +413,14 @@ function look(dt){
 /* ---------- bediening ---------- */
 const MAP={ArrowLeft:'l',KeyA:'l',KeyQ:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'j',Space:'j',KeyW:'j',KeyZ:'j',Enter:'j'};
 addEventListener('keydown',e=>{const k=MAP[e.code];if(!k||e.ctrlKey||e.metaKey||e.altKey)return;
-  if(!S.play){if(k==='l'||k==='r'){e.preventDefault();pick(k==='r'?1:-1)}else if(!e.target.closest?.('button')){e.preventDefault();pick(0)}return}
+  if(!S.play){if(e.code==='ArrowUp'||e.code==='ArrowDown'){e.preventDefault();setMode(!auto)}else if(k==='l'||k==='r'){e.preventDefault();pick(k==='r'?1:-1)}else if(!e.target.closest?.('button')){e.preventDefault();pick(0)}return}
   if(e.target.closest?.('button')&&(e.code==='Enter'||e.code==='Space'))return;
   e.preventDefault();key[k]=true});
 addEventListener('keyup',e=>{const k=MAP[e.code];if(k)key[k]=false});
 const fingers=new Map();
 function read(){                                        // grote raakvlakken: links = lopen, rechts = springen
   touch.l=touch.r=touch.j=false;const m=$('br').getBoundingClientRect().left-5;
-  for(const x of fingers.values())if(x>innerWidth*.52)touch.j=true;else if(x<m)touch.l=true;else touch.r=true;
+  for(const x of fingers.values())if(auto||x>innerWidth*.52)touch.j=true;else if(x<m)touch.l=true;else touch.r=true;
 }
 cv.addEventListener('pointerdown',e=>{if(!S.play)return;audio();try{cv.setPointerCapture(e.pointerId)}catch{}fingers.set(e.pointerId,e.clientX);read()});
 cv.addEventListener('pointermove',e=>{if(fingers.has(e.pointerId)){
@@ -428,9 +436,12 @@ function gamepad(){
   padOld=pad;
 }
 function release(){key.l=key.r=key.j=false;fingers.clear();read()}
+function setMode(a){auto=a;$('zelf').setAttribute('aria-pressed',!a);$('vanzelf').setAttribute('aria-pressed',a);try{localStorage.setItem('kiphop-vanzelf',a?'1':'0')}catch{}}
+$('zelf').onclick=()=>setMode(false);$('vanzelf').onclick=()=>setMode(true);
+try{setMode(localStorage.getItem('kiphop-vanzelf')==='1')}catch{}
 function pick(d){who=(who+d+4)%4;$('who').children[who].focus()}
 function begin(i){
-  if(S.play)return;who=i;S.play=true;$('start').hidden=true;$('walk').hidden=$('hop').hidden=$('home').hidden=false;release();document.activeElement?.blur?.();audio();
+  if(S.play)return;who=i;S.play=true;$('start').hidden=true;$('walk').hidden=auto;$('hop').hidden=$('home').hidden=false;release();document.activeElement?.blur?.();audio();
   setTimeout(()=>HEROES[who].dog?sfx.woof():sfx.tok(),80);
 }
 HEROES.forEach((h,i)=>{                                 // keuzekaartjes, getekend met dezelfde figuren als in het spel
